@@ -12,30 +12,47 @@ This code was developed jointly by
 **Lorenz Hermann Huber** ([lorenz.h.huber@campus.tu-berlin.de](mailto:lorenz.h.huber@campus.tu-berlin.de))
 and **[Jonas Neuhöfer](https://github.com/JonasNeuhoefer)** ([jonas.neuhoefer@aumovio.com](mailto:jonas.neuhoefer@aumovio.com)).
 
+## Pretrained models
+
+Checkpoints are available on [Hugging Face](https://huggingface.co/LorenzHuber/C3P-dar).
+
 ## Setup
 
-To load the source code of [RadarGen](https://github.com/tomerborreda/RadarGen), on which we show the benefit of our C3P-dar loss, use `git submodule update --init third_party/RadarGen`. Alternatively to initialise all submodules including [UFM](https://github.com/UniFlowMatch/UFM/), [UniCeption](https://github.com/castacks/UniCeption/) and [UniDepth](https://github.com/lpiccinelli-eth/UniDepth) use
+Requires Python 3.12. Install [PyTorch and torchvision](https://pytorch.org/get-started/locally/)
+for your hardware; our experiments used PyTorch 2.5.1 and torchvision 0.20.1 with CUDA 12.4.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+# Install PyTorch and torchvision before continuing.
+python -m pip install -r requirements-notebook.txt
+python -m pip install -e .
+```
+
+For training and evaluation, also install `requirements.txt`. For inference without
+Jupyter, use `requirements-inference.txt` instead of `requirements-notebook.txt`.
+
+The RadarGen baseline and preprocessing use [RadarGen](https://github.com/tomerborreda/RadarGen)
+and its dependencies:
 
 ```bash
 git submodule update --init --recursive
 ```
 
-Create a virtual environment with Python 3.12:
+## Introductory notebook
+
+[notebooks/introduction.ipynb](notebooks/introduction.ipynb) demonstrates preprocessing outputs,
+predicted intensity and marks, and radar point-cloud sampling on a MAN TruckScenes example.
+It includes preprocessed data and downloads the C3P-dar-Dv3 weights from Hugging Face.
 
 ```bash
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
+python -m jupyterlab notebooks/introduction.ipynb
 ```
 
-Install PyTorch and torchvision from your preferred supplier, e.g. a CUDA build from the [PyTorch installation selector](https://pytorch.org/get-started/locally/). Our experiments used torch 2.5.1 and torchvision 0.20.1 with CUDA 12.4:
+The notebook was run on an NVIDIA GH200 with PyTorch 2.5.1.
 
-```bash
-python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
-```
+## Planned improvements for future releases
 
-Then install the remaining dependencies:
-
-```bash
-python -m pip install -r requirements.txt
-```
+- [ ] Sample continuous coordinates uniformly within each grid cell, retaining Poisson
+  counts per cell. This gives exact sampling of the grid's piecewise-constant intensity
+  and removes cell-center quantization.

@@ -1,0 +1,11 @@
+# Install torch and torchvision for your hardware first (see README).
+numpy
+h5py
+huggingface_hub
+matplotlib
+pandas
+pillow
+pyyaml
+safetensors
+timm==1.0.29
+tqdm

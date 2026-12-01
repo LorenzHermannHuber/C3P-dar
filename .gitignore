@@ -18,3 +18,8 @@ outputs/
 visualisation/plots/**
 checkpoints/*
 !checkpoints/empty_prompt_gemma-2-2b-it.safetensors
+
+# Local notebook assets and Jupyter metadata
+notebooks/local_data/
+.ipynb_checkpoints/
+notebooks/*.local.ipynb

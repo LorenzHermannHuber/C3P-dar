@@ -1,0 +1,79 @@
+{
+  "scene": "51c56c7100164c8396b26672ac0c00c1",
+  "frame": 100,
+  "source": "MAN TruckScenes / RadarGen-preprocessed HDF5",
+  "camera_sources": [
+    {
+      "token": "41f95a4677f9444184f5390fe613a157",
+      "sample_token": "ef21b49f696047d6b4c7869750f7e364",
+      "ego_pose_token": "a4d6150f05b34ceca947bf774ec213fe",
+      "calibrated_sensor_token": "e56a62cd39a9414f9d9d568c06ee522e",
+      "timestamp": 1698409277900079,
+      "fileformat": "jpg",
+      "is_key_frame": true,
+      "height": 943,
+      "width": 1980,
+      "filename": "samples/CAMERA_LEFT_FRONT/CAMERA_LEFT_FRONT_1698409277900079.jpg",
+      "prev": "e60e6a056a2843d98ce78a0309546993",
+      "next": "0a89bf8287ba436b91520ee2c00e4e1a",
+      "ego_motion_cabin_token": "fca50ecefaf046e888de20b7829674c6",
+      "ego_motion_chassis_token": "c43d5d63e3de48e19e2acae90773b67c"
+    },
+    {
+      "token": "b1e201e16c9d47c8ad20464db4e8a41e",
+      "sample_token": "ef21b49f696047d6b4c7869750f7e364",
+      "ego_pose_token": "4ef1cedd1bf24a7595a01989d8986475",
+      "calibrated_sensor_token": "ec5c4a99291c4547b8e05d060f4c5f95",
+      "timestamp": 1698409277866710,
+      "fileformat": "jpg",
+      "is_key_frame": true,
+      "height": 943,
+      "width": 1980,
+      "filename": "samples/CAMERA_LEFT_BACK/CAMERA_LEFT_BACK_1698409277866710.jpg",
+      "prev": "2c19feca7799407ba59948a853e03954",
+      "next": "c309bcd8a6404187bd8f1c99825cb063",
+      "ego_motion_cabin_token": "53eba5bf03484c59943d12172366beed",
+      "ego_motion_chassis_token": "f15a8098ba0c4cb8980f6ffa3a0f1ff4"
+    },
+    {
+      "token": "a89cc6d416104b7ab8af76d1558cd83b",
+      "sample_token": "ef21b49f696047d6b4c7869750f7e364",
+      "ego_pose_token": "a4d6150f05b34ceca947bf774ec213fe",
+      "calibrated_sensor_token": "0b8d1f5f6ed24fbca91a856988fde7fa",
+      "timestamp": 1698409277900034,
+      "fileformat": "jpg",
+      "is_key_frame": true,
+      "height": 943,
+      "width": 1980,
+      "filename": "samples/CAMERA_RIGHT_FRONT/CAMERA_RIGHT_FRONT_1698409277900034.jpg",
+      "prev": "60da8289bfb24e489679a3cb5c84c0b4",
+      "next": "553063b7410e473189270580b8b662c1",
+      "ego_motion_cabin_token": "fca50ecefaf046e888de20b7829674c6",
+      "ego_motion_chassis_token": "c43d5d63e3de48e19e2acae90773b67c"
+    },
+    {
+      "token": "6d11532ba9bc4f7d9f93fafd8616e4dc",
+      "sample_token": "ef21b49f696047d6b4c7869750f7e364",
+      "ego_pose_token": "375f37e0de99488a9a47327287008047",
+      "calibrated_sensor_token": "dcbe4409b4fc4a85b5a691b2d98aa06b",
+      "timestamp": 1698409277933347,
+      "fileformat": "jpg",
+      "is_key_frame": true,
+      "height": 943,
+      "width": 1980,
+      "filename": "samples/CAMERA_RIGHT_BACK/CAMERA_RIGHT_BACK_1698409277933347.jpg",
+      "prev": "3fcf60bce07e418a955ccdd99af04e97",
+      "next": "d23bc2c2963b4f22a568da3f7d074ca5",
+      "ego_motion_cabin_token": "96471ec3ef7e41bcbfdacbc988ca41d5",
+      "ego_motion_chassis_token": "a0881ebb967a498b81ee499252012506"
+    }
+  ],
+  "depth": {
+    "units": "m",
+    "display_limits": [
+      0,
+      100
+    ]
+  },
+  "camera_timestep": "t0"
+}
