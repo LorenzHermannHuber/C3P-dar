@@ -3,9 +3,6 @@
 This repository contains the code accompanying the article **C3P-dar:
 Conditional Poisson Point Processes for Image-to-Radar Generation**.
 
-> **Provisional release:** This is a temporary code release accompanying the
-> article. A revised and expanded release will be available soon.
-
 ## Code contributors
 
 This code was developed jointly by
@@ -112,11 +109,8 @@ python scripts/evaluate.py resnet50 --draws 3
 
 Generation and evaluation use validation keyframes by default. Metrics are saved in `.eval_metrics/`
 and include [RadarGen's reference metrics](https://github.com/tomerborreda/RadarGen/tree/20362b1145f462b5c8721f7916ab2fc61d400aea/evaluation).
-Downstream detection (`scripts/detect.py`) additionally requires OpenPCDet, spconv, the TruckScenes
-devkit, and the separately supplied VoxelNeXt checkpoint.
+Downstream detection (`scripts/detect.py`) additionally requires OpenPCDet, spconv, the TruckScenes devkit, and a VoxelNeXt checkpoint. The VoxelNeXt weights used in our evaluation are not publicly available.
 
 ## Planned improvements for future releases
 
-- Sample continuous coordinates uniformly within each grid cell, retaining Poisson
-  counts per cell. This gives exact sampling of the grid's piecewise-constant intensity
-  and removes cell-center quantization.
+- Sample continuous coordinates uniformly within each grid cell, retaining Poisson counts per cell. This gives exact sampling of the grid's piecewise-constant intensity and removes cell-center quantization.
