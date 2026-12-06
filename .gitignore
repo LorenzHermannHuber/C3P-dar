@@ -7,15 +7,11 @@ jsc/
 *.egg-info/
 __pycache__/
 .eval_raw/
-.eval_metrics/**
-!.eval_metrics/**/
-!.eval_metrics/**/summary.csv
-!.eval_metrics/**/voxelnext.csv
-!.eval_metrics/**/budgets.csv
-!.eval_metrics/**/timing.csv
+.eval_metrics/
 **/tmp/**
 outputs/
-visualisation/plots/**
+visualisation/
+backwards_comp/
 checkpoints/*
 !checkpoints/empty_prompt_gemma-2-2b-it.safetensors
 
@@ -23,3 +19,5 @@ checkpoints/*
 notebooks/local_data/
 .ipynb_checkpoints/
 notebooks/*.local.ipynb
+
+/data/

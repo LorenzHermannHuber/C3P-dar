@@ -274,6 +274,26 @@ class DiTPPP(nn.Module):
         fields = self.decoder(features)
         return fields.reshape(batch, NUM_STREAMS, *fields.shape[-2:])
 
+    def load_legacy_weights(self, state, dcae_path, empty_prompt_path):
+        """Restore the original PPP export, including its omitted frozen encoder."""
+        from safetensors.torch import load_file
+
+        hidden = self.dit.x_embedder.proj.out_channels
+        converted = {}
+        for key, value in state.items():
+            if key.startswith("ppp_decoder.decoder."):
+                converted["decoder." + key.removeprefix("ppp_decoder.decoder.")] = value
+            elif key in ("dit.pos_embed", "dit.y_embedder.y_embedding") or ".cross_attn.q_linear." in key:
+                continue
+            elif ".cross_attn.kv_linear." in key:
+                converted[key.replace("kv_linear", "v_linear")] = value[hidden:]
+            else:
+                converted[key] = value
+        converted["dit.text_token"] = load_file(str(empty_prompt_path))["text_token"]
+        dcae.load_pretrained(self.encoder, dcae_path, "encoder.")
+        converted.update({f"encoder.{k}": v for k, v in self.encoder.state_dict().items()})
+        self.load_state_dict(converted, strict=True)
+
     def load_pretrained(self, sana_path, empty_prompt_path, dcae_path):
         """Fresh-training initialization from SANA-600M, the empty-prompt token and DC-AE."""
         from safetensors.torch import load_file

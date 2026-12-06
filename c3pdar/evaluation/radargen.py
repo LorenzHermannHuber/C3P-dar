@@ -1,12 +1,7 @@
-"""RadarGen's own code (third_party/RadarGen): the reference for our metrics and the end of its sampling.
+"""RadarGen map recovery and reference metrics from third_party/RadarGen.
 
-The only module that touches third_party: the scoring functions return RadarGen's own scores, which
-metrics.py logs as radargen_<key> next to our reimplementation; radar_maps and recover_points turn the
-images decoded by c3pdar.models.RadarGen into its maps and point cloud.
-
-RadarGen's package inits pull in its dataset adapters and training dependencies, so its packages are
-registered as empty shells and only the plain modules below are loaded, without touching sys.path.
-"""
+Register package shells to avoid importing its dataset and training dependencies
+through package initializers."""
 
 import inspect
 import logging
@@ -78,7 +73,6 @@ def _value(x):
 
 
 def normalization_config(values):
-    """RadarGen's NormalizationConfig from a file's normalization_json dict."""
     return NormalizationConfig(**values)
 
 

@@ -7,7 +7,7 @@ maps (point density, RCS, Doppler) are denoised jointly as three streams of the 
 being [noisy latent, three condition latents, modality embedding]. As in dit.py the empty prompt has a
 single active token, so cross-attention is the bias proj(v(y)). RadarGen samples with classifier-free
 guidance at scale 0, i.e. the unconditional prediction; with an empty prompt on both sides it is computed
-once instead of on a doubled batch. backwards_comp/test_radargen.py checks the port against the original.
+once instead of on a doubled batch.
 """
 
 import torch

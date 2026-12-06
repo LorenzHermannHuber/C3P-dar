@@ -1,6 +1,6 @@
 # Run 2867524 (ablation_dit_dcae_no_bottleneck_resume_4nodes, 16 GPUs); evaluated: outputs/dit/checkpoints/epoch_44_step_58057.ckpt
 data:
-  root: /e/scratch/nxtaim-1/public/truckscenes/RadarGen_preprocessed
+  root: data/truckscenes_preprocessed
   num_workers: 8
 
 model:

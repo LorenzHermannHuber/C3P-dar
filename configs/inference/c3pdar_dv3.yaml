@@ -1,0 +1,23 @@
+model:
+  type: dino
+  model_name: vit_small_patch16_dinov3
+  frozen_base: false
+  lora_r: 16
+  lora_alpha: 32.0
+  neck_layers: 12
+  neck_heads: 4
+  neck_head_dim: 128
+  neck_mlp_hidden_dim: 128
+  head:
+    channels:
+    - 128
+    - 64
+    - 32
+    blocks: 2
+    heads: 4
+    window_size: 8
+    output_scale: 2
+    projection_kernel_size: 3
+    shifted_windows: true
+loss:
+  mark_link: cubic

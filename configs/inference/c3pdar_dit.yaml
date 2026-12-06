@@ -1,0 +1,9 @@
+model:
+  type: dit
+  image_size: 512
+  depth: 28
+  hidden_size: 1152
+  mlp_ratio: 2.5
+  y_norm_scale_factor: 0.01
+loss:
+  mark_link: cubic

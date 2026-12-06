@@ -38,6 +38,7 @@ def main():
     parser.add_argument("--num-workers", type=int, default=4)
     parser.add_argument("--threads", type=int, default=8, help="CPU threads (all cores stall on a busy node)")
     parser.add_argument("--data-root", type=Path, default=DATA_ROOT)
+    parser.add_argument("--config", type=Path, help="model YAML for published weights")
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
@@ -51,7 +52,7 @@ def main():
     else:
         checkpoint = (args.checkpoint if args.checkpoint.exists() else RUNS_ROOT / args.checkpoint).resolve()
         name = args.name or f"{checkpoint.parent.parent.name}/{checkpoint.stem}"
-        model, config, step = load_model(checkpoint, device=device)
+        model, config, step = load_model(checkpoint, config=args.config, device=device)
         generate = generate_ppp
         attrs = dict(kind="ppp", model=str(checkpoint), step=-1 if step is None else step,
                      mark_link=config["loss"]["mark_link"])

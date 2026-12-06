@@ -1,19 +1,9 @@
-"""Precision/recall at a fixed point budget per frame: how well do b points of a model recover the GT cloud?
+"""Precision and recall at fixed point budgets.
 
-Each draw yields an ordered candidate cloud and a budget b scores its first b points:
-
-- "ppp": iid cells from the normalized intensity, so the first b points are the PPP conditioned on b points.
-- "radargen": the cells of the deconvolved map (radargen.recovered_map) with a positive value, from highest
-  to lowest, so the first b points are the cloud of the threshold between the b-th and (b+1)-th value.
-  Budgets beyond the positive cells are infeasible (NaN), barely more than its native cloud.
-
-Budget "native" scores the stored cloud, "exact" takes b = GT count. Frames without GT points score NaN.
-Scores: one-to-one matching on position only (position_*) and jointly with RCS/Doppler (distance_attr_*),
-RadarGen's coverage scores (iou_th1_*), the RCS MMD (pcl_mmd_rcs) and the box counts of all-category boxes
-with GT points that receive a generated point (box_hits) or none (box_misses), and of boxes without GT
-points that receive one (box_false_positives), as in metrics.box_scores. The summary pools the box counts
-into box_hit_rate = hits / (hits + misses), like the evaluation's summary.
-"""
+PPP candidates are iid draws from normalized cell masses. RadarGen candidates
+are positive deconvolved cells in descending order; larger budgets are infeasible.
+"native" uses the stored cloud; "exact" uses the GT count. Empty GT yields NaN.
+Box hit rates pool hits and misses across frames."""
 
 import multiprocessing
 

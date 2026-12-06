@@ -1,6 +1,6 @@
 # Run 2882612 (ablation_resnet50_backbone, 16 GPUs); evaluated: outputs/resnet50/checkpoints/epoch_95_step_25030.ckpt
 data:
-  root: /e/scratch/nxtaim-1/public/truckscenes/RadarGen_preprocessed
+  root: data/truckscenes_preprocessed
   num_workers: 8
 
 model:

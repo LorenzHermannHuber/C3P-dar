@@ -52,6 +52,7 @@ def main():
     parser.add_argument("--num-workers", type=int, default=4)
     parser.add_argument("--threads", type=int, default=8, help="CPU threads (all cores stall on a busy node)")
     parser.add_argument("--data-root", type=Path, default=DATA_ROOT)
+    parser.add_argument("--config", type=Path, help="model YAML for published weights")
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
@@ -71,7 +72,7 @@ def main():
             network = RadarGen.from_checkpoint(device=device)
             times = time_radargen(network, dataset, indices, args.seed, device, args.num_workers, desc=name)
         else:
-            network, config, _ = load_model(checkpoint, device=device)
+            network, config, _ = load_model(checkpoint, config=args.config, device=device)
             times = time_ppp(network, dataset, indices, config["loss"]["mark_link"], args.seed, device,
                              args.num_workers, desc=name)
         del network

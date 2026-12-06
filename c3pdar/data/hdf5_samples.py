@@ -1,5 +1,4 @@
-# Reference copy of the original PPP code (@a307139) jsc_jupiter/hdf5_samples.py; not runnable here.
-"""Phase 1 sample serialization and validation; no model imports."""
+"""HDF5 sample serialization and validation."""
 
 import json
 import os
@@ -98,33 +97,6 @@ def write_sample(output_root, scene_token, frame_index, conditioning, depth,
     return destination
 
 
-def pair_metadata(adapter, t0, t1, split):
-    """Expected identities from the adapter, independent of stored metadata."""
-    from radargen.datasets.truckscenes.config import TRUCKSCENES_RADAR_SENSORS
-
-    ref_token = t0[adapter.reference_sensor]
-    ref = adapter.trucksc.get("sample_data", ref_token)
-    cameras = list(adapter.camera_views)
-    radars = [name for name in TRUCKSCENES_RADAR_SENSORS if name in t0]
-    expected = dict(
-        sample_token=ref["sample_token"], split=split,
-        dataset_version=adapter.trucksc.version,
-        reference_sensor=adapter.reference_sensor,
-        reference_sample_data_token=ref_token,
-        reference_timestamp_us=ref["timestamp"],
-        reference_is_key_frame=ref["is_key_frame"],
-        camera_names=cameras, radar_names=radars,
-    )
-    for prefix, names, frame in (("camera_t0", cameras, t0),
-                                  ("camera_t1", cameras, t1),
-                                  ("radar_t0", radars, t0)):
-        records = [adapter.trucksc.get("sample_data", frame[name]) for name in names]
-        expected[f"{prefix}_sample_data_tokens"] = [frame[name] for name in names]
-        expected[f"{prefix}_timestamps_us"] = [r["timestamp"] for r in records]
-        expected[f"{prefix}_sample_tokens"] = [r["sample_token"] for r in records]
-    return expected
-
-
 def validate_sample(path, scene_token, frame_index, cameras, resolution,
                     depth_shapes=None, report=True, expected_metadata=None):
     """Read back schema, identities, variable lengths and original annotations."""
@@ -192,22 +164,3 @@ def validate_sample(path, scene_token, frame_index, cameras, resolution,
                 if isinstance(item, h5py.Dataset) and name.startswith(("conditioning/", "radargen_targets/", "ppp_targets/")):
                     print(f"{name}: shape={item.shape}, dtype={item.dtype}", flush=True)
             handle.visititems(show)
-
-
-def compare_radar_maps(path, baseline_root, scene_token, frame_index):
-    """Print and enforce shape/dtype parity and numerical equality to legacy NPY."""
-    with h5py.File(path, "r") as handle:
-        for name, prefix in (("point_density", "radar_pd_map"), ("rcs", "radar_rcs_map"),
-                             ("doppler", "radar_doppler_map")):
-            baseline = np.load(Path(baseline_root) / f"{prefix}_{scene_token}_{frame_index}.npy")
-            actual = handle[f"radargen_targets/{name}"][()]
-            if actual.shape != baseline.shape or actual.dtype != baseline.dtype:
-                raise AssertionError(f"{name}: HDF5 {actual.shape}/{actual.dtype}, NPY {baseline.shape}/{baseline.dtype}")
-            exact = np.array_equal(actual, baseline)
-            numeric = np.allclose(actual, baseline, rtol=1e-6, atol=1e-8)
-            difference = float(np.max(np.abs(actual - baseline)))
-            print(f"frame={frame_index} {name}: HDF5={actual.shape}/{actual.dtype}, "
-                  f"NPY={baseline.shape}/{baseline.dtype}, max_abs_diff={difference}, "
-                  f"exact={exact}, numerical={numeric}", flush=True)
-            if not numeric:
-                raise AssertionError(f"Radar target mismatch: frame {frame_index}, {name}")

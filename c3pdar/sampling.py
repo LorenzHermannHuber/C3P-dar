@@ -1,6 +1,6 @@
 """Draw point clouds from predicted PPP fields (CPU, float64, dedicated generator).
 
-TODO: DO PROPER POISSON SAMPLING
+TODO: sample coordinates uniformly within each cell instead of using cell centers.
 
 Events sit at cell centers, several per cell are kept. The grid convention matches
 c3pdar.data.raster_cells: row 0 is the largest y.
@@ -32,7 +32,6 @@ class Raster:
 
     @property
     def cell_size(self):
-        """[dx, dy] in meters."""
         h, w = self.masses.shape
         return np.array([2 * self.point_limit / w, 2 * self.point_limit / h])
 

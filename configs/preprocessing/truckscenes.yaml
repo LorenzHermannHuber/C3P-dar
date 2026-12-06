@@ -1,0 +1,11 @@
+dataset_dir: data/man-truckscenes
+output_root: data/truckscenes_preprocessed
+dataset_version: v1.2-trainval
+splits: [train, val]
+resolution: 512
+point_limit: 50.0
+nsweeps: 1
+sigma: 2.0
+camera_views: null
+filter_camera_views: null
+use_batched_inference: true

@@ -1,0 +1,18 @@
+model:
+  type: resnet
+  projection_channels: 384
+  neck_layers: 12
+  neck_heads: 9
+  head:
+    channels:
+    - 128
+    - 64
+    - 32
+    blocks: 2
+    heads: 4
+    window_size: 8
+    output_scale: 2
+    projection_kernel_size: 3
+    shifted_windows: true
+loss:
+  mark_link: cubic

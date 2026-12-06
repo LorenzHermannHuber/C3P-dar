@@ -1,14 +1,9 @@
-"""Per-frame, per-box and summary metrics of a predicted raster (sampling.Raster) and the clouds drawn from it.
+"""Raster, sampled-cloud and box metrics.
 
-Raster scores (raster_metrics) need no sampling and have no RadarGen counterpart. Every point-cloud score is computed twice: by our implementation below (column ``key``) and by
-RadarGen's original evaluation code in third_party (column ``radargen_key``, see .radargen). The
-summary reports both and their mean absolute difference ``key_radargen_mae``. Our implementation
-follows RadarGen's definitions so that the two stay comparable; each docstring names where ours deviates
-and which problems the original has (some of them shared by ours on purpose). GT detections outside
-the field raster are dropped before any scoring, for both implementations.
-
-Every scored cloud is (N,4) [x, y, RCS dBsm, Doppler m/s]. A cloud score is NaN unless both clouds
-are nonempty (RadarGen's evaluator never scores an empty cloud).
+Clouds are (N,4): x, y, RCS [dBsm], Doppler [m/s]. GT outside the raster is
+excluded before scoring. Undefined cloud scores are NaN when either side is empty.
+Point-cloud metrics include RadarGen reference columns (radargen_<key>);
+summaries report both implementations and their mean absolute differences.
 """
 
 import math
@@ -17,7 +12,7 @@ from itertools import chain
 import numpy as np
 import pandas as pd
 import torch
-from scipy.sparse import csr_array
+from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import maximum_bipartite_matching
 from scipy.spatial import cKDTree
 
@@ -25,8 +20,7 @@ from ..data.preprocessed_dataset import FOREGROUND_CLASSES
 from . import radargen
 
 REFERENCE = "radargen_"
-# Printed by scripts/evaluate.py with RadarGen's value and the MAE; the tables keep every score.
-# Frame and box scores are means over frames and boxes.
+# Scores printed by scripts/evaluate.py; CSV tables retain all metrics.
 HEADLINE = (
     "gt_count", "generated_count", "count_abs_error",
     "chamfer_distance_xy", "chamfer_distance_xy_generated_to_gt", "chamfer_distance_xy_gt_to_generated",
@@ -48,12 +42,9 @@ def _reference(scores):
 
 
 def inside_raster(gt, point_limit):
-    """The (N,4) GT detections inside the raster and the number dropped (``gt_outside_raster``).
+    """Return GT detections within the raster and the number dropped.
 
-    Applied before any scoring, for both implementations. RadarGen's evaluator filters its GT to
-    +-coordinate_range itself, but here the GT comes from the preprocessed files. A detection outside
-    the raster can never be generated, so it would be an unavoidable miss in every recall-like score.
-    """
+    Applied before scoring to both implementations; points outside cannot be generated."""
     inside = (np.abs(gt[:, :2]) <= point_limit).all(1)
     return gt[inside], int((~inside).sum())
 
@@ -101,17 +92,12 @@ def ppp_nll(raster, rows, cols, floor=1e-3):
 
 
 def sampled_metrics(points, gt, boxes, normalization, reference_mmd, device):
-    """Scores of one drawn (N,4) cloud against the (M,4) GT detections inside the raster.
+    """Score one drawn (N,4) cloud against GT detections inside the raster.
 
-    Returns the frame row, one row per box and the box-local clouds of both implementations
-    ``{"ours" | "radargen": {"gt" | "syn": [(category, (K,4) cloud), ...]}}`` for the class MMD.
-
-    Empty clouds: RadarGen's evaluator has no policy. It raises on an empty GT cloud, and its per-sample
-    code fails on an empty generated cloud (sklearn cannot fit NearestNeighbors on zero points, MMDLoss
-    raises). The original PPP validation filled in 0 or 1 instead, which mixes an arbitrary policy into the means.
-    Here both implementations give NaN. The summary means skip NaN and count it in ``<key>_nan_count``;
-    read those together with ``count_abs_error`` and the summary's ``empty_generated_draws``.
-    """
+    Return the frame row, box rows and box-local clouds for class MMD.
+    Undefined cloud scores are NaN for both implementations when either cloud is empty.
+    Summary means skip NaNs and report their counts; inspect these alongside count errors
+    and empty_generated_draws."""
     row = dict(generated_count=len(points), count_abs_error=abs(len(points) - len(gt)))
     row.update(cloud_metrics(points, gt, normalization, device))
     row.update(_reference(radargen.cloud_scores(points, gt, normalization, reference_mmd, device)))
@@ -119,25 +105,16 @@ def sampled_metrics(points, gt, boxes, normalization, reference_mmd, device):
 
 
 def cloud_metrics(points, gt, normalization, device):
-    """Our whole-cloud scores of the generated vs the GT cloud (details in the functions below).
-
-    RadarGen's compute_per_sample_metrics reports only the symmetric chamfer distances and only the IoU
-    of its threshold scores; here also their parts, which tell over- from under-generation apart.
-    """
     return {**chamfer_distances(points, gt, normalization), **threshold_scores(points, gt),
             **matching_scores(points, gt), **cloud_mmd(points, gt, device), **nearest_mark_errors(points, gt)}
 
 
 def nearest_mark_errors(points, gt):
-    """Mean absolute RCS and Doppler error between each GT detection and its nearest generated point in xy.
+    """Mean absolute RCS and Doppler error at each GT point's nearest generated xy.
 
-    No RadarGen counterpart. The dense errors (field_metrics) read the marks in each detection's own
-    cell, whether or not the sampled cloud has a point there. These errors score the marks as a consumer
-    of the sampled cloud sees them. They therefore also include position errors: if the nearest
-    generated point lies in another cell or far away, its marks are compared anyway (its distance is in
-    ``chamfer_distance_xy_gt_to_generated``). Equidistant neighbours in different cells are broken
-    arbitrarily; duplicates in one cell share their marks.
-    """
+    No distance cutoff is applied, so these errors include spatial mismatches.
+    Equidistant neighbours may be chosen arbitrarily; duplicates within a cell share marks.
+    Return NaN when either cloud is empty."""
     if not (len(points) and len(gt)):
         return dict.fromkeys(("rcs_mae_nn", "doppler_mae_nn"), np.nan)
     nearest = cKDTree(points[:, :2]).query(gt[:, :2])[1]
@@ -146,25 +123,12 @@ def nearest_mark_errors(points, gt):
 
 
 def nearest_distances(source, target):
-    """(N,) Euclidean distance from each source point to its nearest target point (float64 kd-tree).
-
-    RadarGen's chamfer_distance uses sklearn NearestNeighbors(algorithm="kd_tree", leaf_size=1): the same
-    distances, but leaf_size=1 makes building and querying the tree needlessly slow. Its docstring
-    claims squared distances, while kneighbors returns plain Euclidean ones; pcl_f1_iou_np trusts the
-    docstring and takes another square root (see threshold_scores).
-    """
+    """Euclidean nearest-neighbour distances, not squared distances."""
     return cKDTree(target).query(source)[0]
 
 
 def normalized(cloud, normalization):
-    """Cloud min-max scaled by the dataset ranges (x and y by [-coordinate_range, coordinate_range]).
-
-    Same mapping as RadarGen's normalize_pcl_for_chamfer. RadarGen runs it in float32 torch, so its
-    all_norm chamfer carries float32 rounding (~1e-9 here). The weighting of the columns is a problem
-    of the definition, shared by ours: every column is scaled by its full dataset range. With the
-    TruckScenes ranges, 1 m in x or y weighs as much as 0.86 dBsm RCS or 2.4 m/s Doppler. So the
-    all_norm chamfer is almost blind to Doppler errors that matter physically, e.g. moving vs static.
-    """
+    """Scale xy and marks by their full dataset ranges, which set their relative weights."""
     n = normalization
     low = np.array([-n.coordinate_range, -n.coordinate_range, n.rcs_min, n.doppler_min])
     high = np.array([n.coordinate_range, n.coordinate_range, n.rcs_max, n.doppler_max])
@@ -172,17 +136,11 @@ def normalized(cloud, normalization):
 
 
 def chamfer_distances(points, gt, normalization):
-    """Chamfer distance on xy (meters) and on all four normalized columns, and its two halves.
+    """Mean of the two directional nearest-neighbour distances, plus each direction.
 
-    ``_generated_to_gt``: mean distance of a generated point to its nearest GT point (precision-like);
-    ``_gt_to_generated``: the reverse (recall-like). The chamfer distance is their mean.
-
-    Same definition as RadarGen's ``0.5 * chamfer_distance(syn, gt, direction="bi")``. RadarGen reports
-    only the sum, which hides which side fails. A cloud that covers all GT but adds many spurious points
-    (small gt_to_generated, large generated_to_gt) and a cloud concentrated on a few strong reflectors
-    (the reverse) can get the same chamfer distance. For boxes, RadarGen casts the in-box points to
-    float32 first; ours stays in float64.
-    """
+    Use xy in meters or all four normalized columns. Distances are Euclidean, not squared.
+    Generated-to-GT measures excess points; GT-to-generated measures missing coverage.
+    Unlike RadarGen's box scores, retain float64 coordinates. Empty clouds yield NaN."""
     scores = {}
     for name, a, b in (("xy", points[:, :2], gt[:, :2]),
                        ("all_norm", normalized(points, normalization), normalized(gt, normalization))):
@@ -197,29 +155,12 @@ def chamfer_distances(points, gt, normalization):
 
 
 def threshold_scores(points, gt, threshold=1.0):
-    """RadarGen's iou_th1 and its parts, on xy.
+    """Nearest-neighbour precision, recall, F1 and IoU on xy with distance < threshold.
 
-    precision: share of generated points within ``threshold`` m of a GT point; recall: share of GT points
-    within ``threshold`` m of a generated point; F1; and IoU = PR / (P + R - PR).
-
-    Problems of RadarGen's pcl_f1_iou_np:
-
-    - Precision and recall are swapped: its P is the share of GT points near a generated point, i.e. the
-      recall. F1 and IoU are symmetric, so iou_th1 is unaffected; ours reports the parts with correct names.
-    - It takes the square root of the nearest-neighbour distances, believing chamfer_distance returns
-      squared ones (see nearest_distances). It thus tests sqrt(d) < th, i.e. d < th^2. That is identical
-      at th = 1 as used, but its default th = 0.5 would actually test d < 0.25 m. Ours thresholds d.
-    - If P and R are both below 1e-3, it returns P as F1 and IoU instead of the formula. That is a small
-      discontinuity; ours applies the formula and returns 0 if P * R = 0.
-    - The "IoU" is no intersection over union of point sets. PR / (P + R - PR) = F1 / (2 - F1), a monotone
-      transform of F1 (the Jaccard-Dice relation), so it adds no information beyond F1. RadarGen
-      computes F1 and then discards it.
-
-    Problem of the definition, shared by ours: there is no one-to-one constraint. A single generated
-    point near a cluster of GT points "recalls" all of them, and generated points at the same cell
-    center all count. A coarse cloud therefore scores well here; matching_scores is the one-to-one
-    version.
-    """
+    IoU = PR / (P + R - PR); matches need not be one-to-one. Empty clouds yield NaN.
+    Unlike RadarGen, precision and recall are named conventionally, distances are not
+    square-rooted again, and the formula also applies below 1e-3. At threshold=1 m,
+    the distance tests coincide."""
     if not (len(points) and len(gt)):
         return dict.fromkeys(("iou_th1", "iou_th1_precision", "iou_th1_recall", "iou_th1_f1"), np.nan)
     precision = float((nearest_distances(points[:, :2], gt[:, :2]) < threshold).mean())
@@ -230,37 +171,19 @@ def threshold_scores(points, gt, threshold=1.0):
 
 
 def matching_scores(points, gt, distance=1.0, rcs=8.0, doppler=2.5):
-    """RadarGen's distance_attr scores: recall, precision and F1 of a maximum one-to-one matching of GT
-    and generated points, where a pair may match if it is at most ``distance`` m apart and differs by at
-    most ``rcs`` dBsm and ``doppler`` m/s.
+    """Precision, recall and F1 from maximum-cardinality one-to-one matching.
 
-    Problems of RadarGen's distance_attr_recall_precision_f1_hungarian:
-
-    - It solves a Hungarian assignment (linear_sum_assignment) on dense M x N matrices: O(n^3) time and
-      several dense M x N float32 tensors (distances, an (M,N,2) attribute difference, masks). This
-      dominates the evaluation time at ~1k points and would be infeasible at ~10k.
-    - The distance cost is irrelevant to the scores. Invalid pairs cost 1e5, so the assignment first
-      maximizes the number of valid pairs; the distances then only choose among maximum matchings,
-      which leaves TP unchanged. TP is therefore the maximum bipartite matching size of the valid-pair
-      graph. Ours computes that with Hopcroft-Karp (O(E sqrt(V))) on the sparse graph, whose edges come
-      from a kd-tree radius query. The 1e5 trick holds as long as the summed valid distances
-      (<= min(M, N) m) stay below 1e5.
-    - torch.cdist in float32 uses the matrix-product formula |a|^2 + |b|^2 - 2ab for inputs of more than
-      25 points. Its cancellation at coordinates of ~50 m gives distance errors of ~1e-4 m, so pairs
-      right at the 1 m threshold can flip. Ours computes exact float64 distances.
-    - eps = 1e-10 in the denominators biases the scores by ~1e-8; this is the MAE between the two.
-    - The empty-cloud branch returns e.g. recall 1 for an empty GT cloud. It is unreachable (see
-      sampled_metrics), and the code's own comment calls these values undefined.
-
-    Thresholds (both implementations, all inclusive): 1 m, 8 dBsm, 2.5 m/s.
-    """
+    Pairs must satisfy inclusive limits of distance=1 m, RCS=8 dBsm and Doppler=2.5 m/s.
+    Use a sparse valid-pair graph instead of RadarGen's dense Hungarian assignment;
+    distances do not break ties because only the match count enters the scores.
+    Distances use float64 and denominators have no epsilon. Empty clouds yield NaN."""
     if not (len(points) and len(gt)):
         return dict.fromkeys(("distance_attr_recall", "distance_attr_precision", "distance_attr_f1"), np.nan)
     neighbours = cKDTree(gt[:, :2]).query_ball_tree(cKDTree(points[:, :2]), distance)
     rows = np.repeat(np.arange(len(gt)), [len(n) for n in neighbours])
     cols = np.fromiter(chain.from_iterable(neighbours), dtype=np.int64, count=len(rows))
     valid = (np.abs(gt[rows, 2] - points[cols, 2]) <= rcs) & (np.abs(gt[rows, 3] - points[cols, 3]) <= doppler)
-    graph = csr_array((np.ones(int(valid.sum())), (rows[valid], cols[valid])), shape=(len(gt), len(points)))
+    graph = csr_matrix((np.ones(int(valid.sum())), (rows[valid], cols[valid])), shape=(len(gt), len(points)))
     matched = int((maximum_bipartite_matching(graph, perm_type="column") >= 0).sum())
     recall, precision = matched / len(gt), matched / len(points)
     return dict(distance_attr_recall=recall, distance_attr_precision=precision,
@@ -268,31 +191,13 @@ def matching_scores(points, gt, distance=1.0, rcs=8.0, doppler=2.5):
 
 
 def rbf_mmd(x, y, device):
-    """Biased squared MMD between (N,D) and (M,D) samples with RadarGen's kernel: the sum of five
-    Gaussian kernels whose bandwidths are 2^-2 ... 2^2 times the mean pairwise squared distance of the
-    pooled samples (float64).
+    """Biased squared MMD with five Gaussian kernels (float64).
 
-    Ours is the same estimator. Differences in implementation:
-
-    - RadarGen's callers cast the clouds to float32 before MMDLoss casts them to float64, so the inputs
-      are rounded. Ours uses the float64 clouds.
-    - RadarGen's RBF stacks all five kernels: 5 (N+M)^2 float64, ~0.9 GB for a 4.7k-point pair. This
-      is why its class MMD must subsample and silently gives NaN on OOM. Ours accumulates them into one
-      matrix.
-    - MMDLoss raises on a negative result. It has a ``negative_tolerance`` parameter but never uses it,
-      so float rounding on near-identical inputs (~-1e-17) can abort an evaluation run. Ours returns
-      the raw value.
-
-    Problems of the definition, kept by ours for comparability:
-
-    - The bandwidth is data-dependent. It comes from the pooled clouds, so it depends on the generated
-      cloud itself: a generated cloud with a far outlier spread widens all kernels and lowers the MMD.
-      MMDs of different frames or models are also computed with different kernels, so their mean mixes
-      different scales.
-    - The estimator is biased (a V-statistic). It includes the diagonal terms k(x, x) = 5, a positive
-      bias of order 1/N + 1/M. Small clouds get a larger MMD for the same distribution, so frames with
-      few points weigh more in the mean. The unbiased estimator would exclude the diagonals.
-    """
+    Bandwidths are 2**(-2 ... 2) times the mean off-diagonal squared distance of the
+    pooled samples. Diagonal kernel terms are included, so the estimate depends on
+    sample count as well as distribution. The bandwidth is data-dependent per pair.
+    Unlike RadarGen, inputs retain float64 precision and small negative results from
+    rounding are returned unchanged."""
     z = torch.as_tensor(np.concatenate([x, y]), dtype=torch.float64, device=device)
     squared = torch.cdist(z, z).square_()
     bandwidth = squared.sum() / (len(z) ** 2 - len(z)) + torch.finfo(torch.float64).eps
@@ -304,23 +209,16 @@ def rbf_mmd(x, y, device):
 
 
 def cloud_mmd(points, gt, device):
-    """RadarGen's pcl_mmd scores: MMD of the xy, RCS and Doppler distributions of the two clouds."""
     nonempty = len(points) and len(gt)
     return {f"pcl_mmd_{name}": rbf_mmd(points[:, columns], gt[:, columns], device) if nonempty else np.nan
             for name, columns in MMD_COLUMNS}
 
 
 def field_metrics(raster, gt, rows, cols):
-    """Scores of the raster itself, without sampling: the physical marks in the cells ``rows, cols`` of
-    the GT detections (several may share a cell) and the expected point count.
+    """Expected count and mark errors at GT cells, without sampling.
 
-    No RadarGen counterpart. RadarGen can only score sampled clouds, so its scores carry Poisson
-    sampling noise. These scores evaluate the predicted intensity and marks directly.
-    ``rcs_mae_dense`` and ``doppler_mae_dense`` compare the marks of each detection's cell, whatever the
-    intensity there (see nearest_mark_errors for the sampled version).
-    ``target_collision_count`` counts GT detections that share a raster cell with another one; sampled
-    points sit at cell centers, so this is the part of the GT the raster cannot resolve.
-    """
+    Each detection contributes to the mark MAE regardless of its cell's intensity.
+    target_collision_count counts detections beyond the first in each occupied cell."""
     row = dict(target_collision_count=len(gt) - len(set(zip(rows.tolist(), cols.tolist()))))
     for column, name, mark in ((2, "rcs", raster.rcs), (3, "doppler", raster.doppler)):
         row[f"{name}_mae_dense"] = (float(np.abs(mark.numpy()[rows, cols] - gt[:, column]).mean())
@@ -330,27 +228,11 @@ def field_metrics(raster, gt, rows, cols):
 
 
 def box_local(cloud, box):
-    """Points of the cloud in the box, in box coordinates [x along the length, y along the width,
-    remaining columns] (RadarGen's: offset from the center times R[:2,:2]), and the inside mask.
+    """Return points in the box's bottom-face xy footprint, local coordinates and mask.
 
-    As in RadarGen, a point is in the box if it lies in the xy footprint of the bottom face.
-
-    Problems of RadarGen's get_points_in_box and convert_pcl_to_box_coords:
-
-    - matplotlib's Path.contains_points leaves the membership of points exactly on an edge unspecified
-      (it depends on the polygon's orientation), and it pulls matplotlib into the evaluation. Ours
-      solves for the point's coordinates in the footprint's half-edge basis and includes the edges.
-    - The bottom face is not the box's vertical projection. TruckScenes boxes are tilted with road and
-      ego pitch (3-5 degrees observed), so the bottom face is shifted against the box by
-      h/2 sin(tilt), up to ~0.2 m for 4 m high trucks. Points within the projection but beyond the
-      shifted face are missed. The tight footprint would be the convex hull of all eight projected
-      corners; ours keeps RadarGen's for comparability. Before matching it, ours used the centered
-      rectangle and disagreed on a few points per box.
-    - The box-local coordinates use the 3D center as origin, not the bottom-face center used for
-      membership. They also use R[:2,:2], which is no rotation for a tilted box: it shrinks by up to
-      1 - cos(tilt) (~0.4 % at 5 degrees). The class-MMD clouds are therefore slightly offset and
-      distorted. Ours keeps the same transform for comparability.
-    """
+    Edges are included. As in RadarGen, membership uses the bottom face rather than
+    the full vertical projection. Local xy uses the 3D center and R[:2, :2]; for tilted
+    boxes this transform is not a pure planar rotation."""
     rotation, (width, length, height) = box.rotation_matrix, box.wlh
     half_edges = rotation[:2, :2] * [length / 2, width / 2]
     bottom = box.center[:2] - rotation[:2, 2] * height / 2
@@ -360,7 +242,6 @@ def box_local(cloud, box):
 
 
 def expected_box_count(raster, box):
-    """Expected number of points in the cells whose centers lie in the box (box_local)."""
     rows, cols = raster.cells(box.bottom_corners()[:2].T)
     rows, cols = np.arange(rows.min(), rows.max() + 1), np.arange(cols.min(), cols.max() + 1)
     inside = box_local(raster.centers(rows, cols), box)[1]
@@ -368,24 +249,11 @@ def expected_box_count(raster, box):
 
 
 def box_scores(points, gt, box, normalization):
-    """Our scores of one box and its box-local clouds ``{"gt": (M,4), "syn": (K,4)}``.
+    """Score one box and return its GT and generated box-local clouds.
 
-    A box is a hit if both clouds have points in it, a false negative if only GT has, a false positive
-    if only the generated cloud has. Chamfer distances need a hit.
-
-    These are the same definitions as RadarGen's compute_box_metrics_and_stats. Differences and problems:
-
-    - RadarGen casts the in-box points to float32 before the chamfer distances. Ours uses float64 world
-      coordinates, not the box-local ones, so box_local's non-rigid transform cannot distort them.
-    - Ours also reports both chamfer halves.
-    - num_points_similarity is 1 for a box that is empty on both sides (RadarGen's n_points_similarity_np;
-      kept for comparability). Correctly predicting nothing in a box without GT points thus scores
-      perfectly, and such boxes pull the mean up. Filter the box table on gt_count > 0 for the
-      similarity of actually observed objects.
-    - RadarGen's hit rate only covers boxes with GT points, so a model that puts points into every box
-      is not penalized there. Read it together with the false-positive boxes, which RadarGen counts
-      but its evaluator does not print.
-    """
+    A hit requires points on both sides; a miss has only GT, a false positive only
+    generated points. Chamfer uses float64 world coordinates and is NaN without a hit.
+    Count similarity is min/max, or 1 when both sides are empty, as in RadarGen."""
     (gt_local, gt_inside), (local, inside) = box_local(gt, box), box_local(points, box)
     n_gt, n_generated = len(gt_local), len(local)
     scores = dict(gt_count=n_gt, generated_count=n_generated, hit=int(n_gt > 0 and n_generated > 0),
@@ -396,11 +264,6 @@ def box_scores(points, gt, box, normalization):
 
 
 def box_metrics(points, gt, boxes, normalization, device):
-    """One row per box with our and RadarGen's box scores, and the box-local clouds of both implementations.
-
-    The boxes are all categories, as RadarGen's adapter passes them. The original PPP validation scored only
-    car, truck and trailer, which made its hit rate incomparable to RadarGen's.
-    """
     rows, clouds = [], {name: {"gt": [], "syn": []} for name in ("ours", "radargen")}
     for box in boxes:
         ours, local = box_scores(points, gt, box, normalization)
@@ -413,29 +276,12 @@ def box_metrics(points, gt, boxes, normalization, device):
 
 
 def class_mmd(frame_clouds, device, classes=FOREGROUND_CLASSES, max_points=4000, seed=0):
-    """Per class, MMD of xy, RCS and Doppler between the box-local GT and generated points of all
-    boxes of that class in all frames; each side is randomly subsampled to at most ``max_points``.
+    """Per-class MMD of box-local xy, RCS and Doppler pooled across all frames.
 
-    ``frame_clouds``: per frame ``{side: [(category, cloud), ...]}``.
-
-    Problems of RadarGen's version (aggregate_metrics + finalize_global_metrics, see .radargen.class_mmd):
-
-    - The two sides are misaligned. Per frame and class, it pools the nonempty box clouds into a GT
-      list and a generated list. A frame enters the GT list only if a box of the class has GT points,
-      and the generated list only if one has generated points. Each list is then cut independently to
-      ``[::3][:200]``. Once a frame contributes to only one side, the lists shift against each other,
-      so the compared samples come from different frames, i.e. different objects, distances and
-      viewing angles. The score then partly measures frame selection, not the model.
-    - It uses only part of the data, depending on order. ``[::3][:200]`` reaches only the first ~600
-      qualifying frames: in dataset order, the first scenes, out of 1906 val keyframes.
-    - The subsample unit is a frame, so the point count and memory vary. It runs on the GPU with five
-      stacked kernels and silently gives NaN on OOM.
-    - It inherits rbf_mmd's problems (data-dependent bandwidth, biased estimator).
-
-    Ours pools all boxes of the class in all frames for each side, so both sides cover the same
-    frames. It then subsamples points uniformly at random (seeded) to at most ``max_points`` per side,
-    which bounds the memory to a few (2 max_points)^2 float64 matrices.
-    """
+    frame_clouds contains {side: [(category, cloud), ...]} per frame. Each side is
+    uniformly subsampled to max_points using seed; an empty side yields NaN.
+    Unlike RadarGen's independent [::3][:200] frame selections, both sides use the
+    same frame set before point subsampling."""
     rng = np.random.default_rng(seed)
     scores = {}
     for category in classes:
@@ -455,15 +301,10 @@ def class_mmd(frame_clouds, device, classes=FOREGROUND_CLASSES, max_points=4000,
 
 
 def describe(table, prefix=""):
-    """Mean, std and NaN count of every numeric column, and for each column with a radargen_ twin the
-    mean absolute difference of the two over the rows where both are finite.
+    """Mean, population std and NaN count for each numeric column.
 
-    A score is NaN where it is undefined (e.g. an empty cloud, the chamfer distance of a missed box). The
-    mean and std skip those rows, so one NaN never turns a summary value into NaN; ``<key>_nan_count``
-    says how many rows were skipped. The std is the population std, as in RadarGen's _safe_mean_std.
-    RadarGen's finalize_global_metrics keeps only means and stds, so its output alone cannot show
-    per-frame differences between implementations; hence the per-row comparison here.
-    """
+    Means and stds skip NaNs. For columns with a radargen_ counterpart, also report
+    the mean absolute difference over rows where both values are present."""
     summary = {}
     for column in table.select_dtypes("number"):
         reference = column.startswith(REFERENCE)
@@ -478,12 +319,7 @@ def describe(table, prefix=""):
 
 
 def summarize(frames, boxes, frame_clouds, device):
-    """One summary row from the frame and box tables (pandas, one row per draw) and the box clouds.
-
-    Means run over all draws of all frames. RadarGen's values are named radargen_<key>;
-    ``<key>_radargen_mae`` is the mean absolute difference of the per-row values, or for summary-only
-    values the absolute difference.
-    """
+    """Aggregate over all frames and draws; summary-only RadarGen comparisons use absolute differences."""
     first = frames[frames.draw == 0]
     summary = dict(frames=len(first), draws=len(frames) // max(len(first), 1),
                    empty_gt_frames=int((first.gt_count == 0).sum()),
@@ -504,7 +340,7 @@ def summarize(frames, boxes, frame_clouds, device):
     draws = [rows for _, rows in boxes.groupby("draw")] if len(boxes) else []
     for name in ("", REFERENCE):
         summary[f"{name}box_hit_rate"] = hit_rate(name)
-        # sample std over draws, like voxelnext/<score>:std in make_table (a per-box std of a hit is binary)
+        # Sample standard deviation across draws, not across individual boxes.
         summary[f"{name}box_hit_rate_std"] = pd.Series([hit_rate(name, rows) for rows in draws], dtype=float).std()
         summary[f"{name}false_positive_boxes"] = total(f"{name}false_positive")
     summary.update(describe(boxes.drop(columns=identity, errors="ignore"), "box_"))
@@ -517,8 +353,6 @@ def summarize(frames, boxes, frame_clouds, device):
 
 
 def headline(summary):
-    """The HEADLINE scores (means for frame and box scores): ours, RadarGen's, their MAE and the number
-    of frames (boxes) where ours is NaN."""
     rows = {}
     for key in HEADLINE:
         stat = "_mean" if f"{key}_mean" in summary else ""

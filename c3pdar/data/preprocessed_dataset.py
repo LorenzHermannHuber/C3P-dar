@@ -1,16 +1,4 @@
-"""TruckScenes frames preprocessed by RadarGen (create_hdf5_dataset_scene.py): condition maps, detections, boxes.
-
-Planned rewrite of preprocessing and storage: one HDF5 per scene and content (~480 scenes) instead of one per frame.
-- Every open costs ~45 ms on scratch (metadata latency, not locking); it dominates frame loading and the scan.
-- <scene>/conditions.h5: (F,3,H,W,3) uint8 chunked per frame and condition, plus per-frame metadata arrays
-  (frame_index, sample_token, split, is_key_frame, point_limit).
-- <scene>/detections.h5: detections (G,4) with offsets (F+1,), mirroring RadarGenBatch; other RadarGen targets.
-- <scene>/annotations.h5: box_geometry (K,15), box_labels (K,3) with offsets (F+1,) and the string table.
-  Non-keyframes now copy their parent keyframe's boxes; store keyframe boxes once and reference them per frame.
-- <scene>/depth.h5: the depth maps, rarely read.
-- Workers keep their scene files open, so reading a frame is slicing straight into a RadarGenBatch.
-- The preprocessor writes the frame summary itself, replacing the scan and the .data_cache CSV.
-"""
+"""TruckScenes frames stored as per-frame HDF5 files with conditioning maps, detections and boxes."""
 
 import json
 import multiprocessing
@@ -99,7 +87,7 @@ class RadarGenBatch:
         return (self.conditions.float() / 255 - 0.5) / 0.5
 
     def detection_frames(self):
-        """(G,) batch-local frame of each detection, e.g. offsets [0,7,12,15] -> 7x 0, 5x 1, 3x 2."""
+        """(G,) batch-local frame index for each detection."""
         frames = torch.arange(len(self), device=self.detection_offsets.device)
         return frames.repeat_interleave(self.detection_offsets.diff(), output_size=len(self.detections))
 
@@ -198,7 +186,6 @@ def _read_boxes(f):
 
 
 def load_frame(path, index=0, load_boxes=False):
-    """One sample file as a RadarGenBatch of size 1."""
     with h5py.File(path, "r", locking=False) as f:
         conditions = np.stack([f[f"conditioning/{name}"][()] for name in CONDITIONS]).transpose(0, 3, 1, 2)
         detections = np.column_stack([f[f"ppp_targets/{key}"][()] for key in ("xy", "rcs", "doppler")])

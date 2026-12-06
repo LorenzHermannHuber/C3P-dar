@@ -1,6 +1,6 @@
 # Run 2867528 (ablation_dino_neck_compact, 16 GPUs); evaluated: outputs/dino_neck_compact/checkpoints/epoch_94_step_20595.ckpt
 data:
-  root: /e/scratch/nxtaim-1/public/truckscenes/RadarGen_preprocessed
+  root: data/truckscenes_preprocessed
   num_workers: 8
 
 model:

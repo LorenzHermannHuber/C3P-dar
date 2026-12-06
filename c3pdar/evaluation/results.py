@@ -28,7 +28,6 @@ def write_tables(directory, identity, frames, boxes, summary):
 
 
 def collect(root=EVAL_METRICS, table="summary"):
-    """All <table>.csv below ``root`` as one DataFrame."""
     paths = sorted(Path(root).rglob(f"{table}.csv"))
     return pd.concat([pd.read_csv(path) for path in paths], ignore_index=True) if paths else pd.DataFrame()
 

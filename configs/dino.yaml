@@ -1,7 +1,7 @@
 # Run 2773475 (final DINO, 16 GPUs; continuation chain 2658284 -> 2684031 -> 2773475 with cosine decay to 1e-5 at the end);
 # evaluated: outputs/dino/checkpoints/epoch_91_step_19914.ckpt
 data:
-  root: /e/scratch/nxtaim-1/public/truckscenes/RadarGen_preprocessed
+  root: data/truckscenes_preprocessed
   num_workers: 8
 
 model:
