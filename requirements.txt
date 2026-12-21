@@ -2,6 +2,4 @@
 
 # Additional training and evaluation dependencies.
 lightning
-scikit-learn
-scipy
 tensorboard

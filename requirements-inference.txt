@@ -7,5 +7,7 @@ pandas
 pillow
 pyyaml
 safetensors
+scikit-learn
+scipy
 timm==1.0.29
 tqdm

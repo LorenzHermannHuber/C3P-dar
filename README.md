@@ -25,6 +25,7 @@ python scripts/download_checkpoints.py c3pdar_resnet50 c3pdar_dv3 c3pdar_dit
 ```
 
 Weights and matching inference configs are saved in `checkpoints/C3P-dar/`.
+The `c3pdar_dv3` download saves `c3pdar_cdino.pth` and `c3pdar_cdino.yaml`.
 The DiT command also downloads DC-AE.
 
 For training initialization:
